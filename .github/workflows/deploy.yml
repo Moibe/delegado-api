@@ -1,0 +1,29 @@
+name: deploy delegado-api 🚀
+
+on:
+    push:
+        branches:
+            - main
+    workflow_dispatch:
+
+jobs:
+    deploy:
+        name: pull · venv · pm2
+        runs-on: ubuntu-latest
+
+        steps:
+            - name: install ssh key
+              run: |
+                  install -m 600 -D /dev/null ~/.ssh/id_rsa
+                  echo "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/id_rsa
+                  ssh-keyscan -H ${{ secrets.SSH_HOST }} > ~/.ssh/known_hosts
+
+            # pm2 vive en nvm; una shell SSH no-interactiva no lo carga sola, así que se
+            # exporta nvm explícito antes de usarlo (aunque el proceso sea Python, pm2 lo
+            # supervisa). Escucha solo en 127.0.0.1: entra por nginx (delegado-api.moibe.me).
+            - name: deploy on droplet
+              run: |
+                  ssh ${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }} 'export NVM_DIR="$HOME/.nvm" && . "$NVM_DIR/nvm.sh" && nvm use node >/dev/null && { [ -d ~/code/delegado-api ] || git clone git@github.com:Moibe/delegado-api.git ~/code/delegado-api; } && cd ~/code/delegado-api && git checkout main && git fetch origin main && git reset --keep FETCH_HEAD && { [ -d .venv ] || python3 -m venv .venv; } && .venv/bin/pip install -q -r requirements.txt && { pm2 restart delegado-api --update-env || pm2 start ".venv/bin/python" --name delegado-api --interpreter none -- -m uvicorn main:app --host 127.0.0.1 --port 8008; } && pm2 save && sleep 2 && curl -fsS -w "\nlocal health ok\n" http://127.0.0.1:8008/health'
+
+            - name: cleanup
+              run: rm -rf ~/.ssh

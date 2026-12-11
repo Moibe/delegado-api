@@ -13,7 +13,11 @@ app = FastAPI(title="delegado-api")
 # El front (delegado) corre en el 2027.
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:2027", "http://127.0.0.1:2027"],
+    allow_origins=[
+        "http://localhost:2027",
+        "http://127.0.0.1:2027",
+        "https://delegado.moibe.me",
+    ],
     allow_methods=["*"],
     allow_headers=["*"],
 )
