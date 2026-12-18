@@ -21,6 +21,7 @@ import chromadb
 from chromadb.config import Settings
 
 import config
+import keys_openai
 import lectores
 
 
@@ -95,34 +96,22 @@ def _ruta_original(base: str, documento: str) -> Path:
 
 # ── Embeddings ───────────────────────────────────────────────────────────────
 
-_openai = None
-
-
-def _cliente_openai():
-    global _openai
-    if not config.OPENAI_API_KEY:
-        raise ErrorRag('Falta OPENAI_API_KEY en el .env de delegado-api.', 503)
-    if _openai is None:
-        from openai import OpenAI
-
-        _openai = OpenAI(api_key=config.OPENAI_API_KEY)
-    return _openai
-
-
 def embeber(textos: list[str], modelo: str, avance: Optional[Callable[[int, int], None]] = None) -> list[list[float]]:
     """Pide los vectores en lotes: OpenAI acepta hasta 2048 textos y ~300 mil tokens por
-    llamada; con 96 textos y ~400 mil caracteres por lote se queda lejos de ambos."""
+    llamada; con 96 textos y ~400 mil caracteres por lote se queda lejos de ambos. Cada
+    lote usa la key principal y, si OpenAI la rechaza, la de respaldo (keys_openai)."""
     from openai import OpenAIError
 
-    cliente = _cliente_openai()
+    if not keys_openai.hay_key():
+        raise ErrorRag('Falta OPENAI_API_KEY en el .env de delegado-api.', 503)
     vectores: list[list[float]] = []
     lote: list[str] = []
     caracteres = 0
 
     def enviar():
         try:
-            respuesta = cliente.embeddings.create(model=modelo, input=lote)
-        except OpenAIError as e:
+            respuesta = keys_openai.ejecutar(modelo, lambda cliente: cliente.embeddings.create(model=modelo, input=lote))
+        except (OpenAIError, keys_openai.TodasFallaron) as e:
             raise ErrorRag(f'OpenAI no pudo calcular los embeddings: {e}', 502) from e
         vectores.extend(d.embedding for d in respuesta.data)
         if avance:

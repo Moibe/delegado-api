@@ -19,11 +19,12 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 
+import keys_openai
 import lectores
 import rag
 import trabajos
 
-VERSION = '0.2.0'
+VERSION = '0.3.0'
 
 app = FastAPI(title='delegado-api', version=VERSION)
 
@@ -67,10 +68,11 @@ def health():
 
 @app.get('/estado', dependencies=protegido, tags=['General'])
 def estado():
-    """Lo que el panel necesita saber antes de usar el RAG: si hay key de OpenAI, si el
-    OCR puede correr aquí, qué modelos y límites aplican."""
+    """Lo que el panel necesita saber antes de usar el RAG: si hay key de OpenAI (y cuáles,
+    nunca su valor), si el OCR puede correr aquí, qué modelos y límites aplican."""
     return {
-        'openai': bool(config.OPENAI_API_KEY),
+        'openai': keys_openai.hay_key(),
+        'openai_keys': keys_openai.estado(),
         'ocr': lectores.estado_ocr(),
         'modelos_embedding': list(config.MODELOS_EMBEDDING),
         'modelo_embedding_default': config.MODELO_EMBEDDING_DEFAULT,

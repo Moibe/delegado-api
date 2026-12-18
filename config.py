@@ -19,7 +19,17 @@ TEMPORAL_DIR = DATOS / 'temporal'        # subidas que esperan turno para proces
 # header X-Api-Token. Sin él, esos endpoints contestan 503 en vez de quedar abiertos.
 API_TOKEN = os.getenv('API_TOKEN') or None
 
-OPENAI_API_KEY = os.getenv('OPENAI_API_KEY') or None
+# Keys de OpenAI, en el orden en que se intentan: la de respaldo (opcional) entra solo
+# cuando OpenAI rechaza la principal por algo de la key o de su cuenta. Ver keys_openai.py.
+OPENAI_KEYS = (
+    ('principal', (os.getenv('OPENAI_API_KEY') or '').strip() or None),
+    ('respaldo', (os.getenv('OPENAI_API_KEY_RESPALDO') or '').strip() or None),
+)
+
+# Privacidad: toda llamada de generación (chat o Responses) que se agregue lleva
+# store=False, para que las preguntas no queden guardadas en los Logs de la plataforma de
+# OpenAI. Los embeddings no tienen esa opción porque OpenAI no los guarda en Logs.
+OPENAI_STORE = False
 
 # Modelos de embedding de OpenAI → tokens máximos por texto. El modelo de una base se
 # elige al crearla y no cambia: los vectores de modelos distintos no son comparables.
