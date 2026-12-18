@@ -1,0 +1,51 @@
+"""Configuración de delegado-api. Se importa antes que todo lo demás: carga el .env
+y fija rutas y límites, así ningún módulo lee una variable antes de que exista."""
+
+import os
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+RAIZ = Path(__file__).resolve().parent
+load_dotenv(RAIZ / '.env')
+
+# Datos del RAG, fuera de git (.gitignore): un deploy (git reset --keep) no los toca.
+DATOS = Path(os.getenv('DATOS_DIR') or RAIZ / 'datos').resolve()
+CHROMA_DIR = DATOS / 'chroma'            # una colección de Chroma por base de conocimiento
+DOCUMENTOS_DIR = DATOS / 'documentos'    # el original de cada documento: <base>/<archivo>
+TEMPORAL_DIR = DATOS / 'temporal'        # subidas que esperan turno para procesarse
+
+# Secreto compartido con el front (delegado): todo lo que no sea /health lo exige en el
+# header X-Api-Token. Sin él, esos endpoints contestan 503 en vez de quedar abiertos.
+API_TOKEN = os.getenv('API_TOKEN') or None
+
+OPENAI_API_KEY = os.getenv('OPENAI_API_KEY') or None
+
+# Modelos de embedding de OpenAI → tokens máximos por texto. El modelo de una base se
+# elige al crearla y no cambia: los vectores de modelos distintos no son comparables.
+MODELOS_EMBEDDING = {
+    'text-embedding-3-small': 8191,
+    'text-embedding-3-large': 8191,
+}
+MODELO_EMBEDDING_DEFAULT = 'text-embedding-3-small'
+
+# Tamaño de fragmento en caracteres. El máximo sigue la regla de constructor-agente-rag:
+# tokens del modelo × 3 caracteres (conservador; en español un token son ~4).
+CHUNK_DEFAULT = 1500
+CHUNK_MIN = 200
+CHUNK_MAX = 8191 * 3
+SOLAPE_MAX = 150
+
+EXTENSIONES = {'.pdf', '.docx', '.txt', '.md'}
+TAMANO_MAX_BYTES = 50 * 1024 * 1024
+
+# OCR. Si tesseract o poppler no están en el PATH, sus rutas van aquí.
+TESSERACT_CMD = os.getenv('TESSERACT_CMD') or None
+POPPLER_PATH = os.getenv('POPPLER_PATH') or None
+OCR_IDIOMAS = os.getenv('OCR_IDIOMAS') or 'spa+eng'
+OCR_DPI = 300
+# Una página de PDF con menos caracteres que esto se considera escaneada y va a OCR.
+MIN_CARACTERES_PAGINA = 25
+
+for carpeta in (CHROMA_DIR, DOCUMENTOS_DIR, TEMPORAL_DIR):
+    carpeta.mkdir(parents=True, exist_ok=True)

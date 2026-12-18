@@ -4,3 +4,6 @@ __pycache__/
 venv/
 .env
 *.db
+
+# Datos del RAG (Chroma, originales, subidas en cola)
+datos/
