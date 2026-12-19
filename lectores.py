@@ -49,15 +49,21 @@ def leer(ruta: Path, avance: Optional[Avance] = None) -> list[Pagina]:
 
 def _leer_pdf(ruta: Path, avisar: Avance) -> list[Pagina]:
     from pypdf import PdfReader
-    from pypdf.errors import PdfReadError
+    from pypdf.errors import DependencyError, PdfReadError
 
+    # Muchos PDFs oficiales vienen cifrados con AES aunque abran sin contraseña (solo
+    # restringen copiar o imprimir). pypdf los descifra con la contraseña vacía, pero
+    # para AES necesita `cryptography` (pypdf[crypto] en requirements.txt).
+    sin_libreria = 'El PDF viene cifrado y al servidor le falta la librería para descifrarlo (cryptography).'
     try:
         lector = PdfReader(str(ruta))
         if lector.is_encrypted and not lector.decrypt(''):
-            raise ErrorLectura('El PDF está protegido con contraseña.')
+            raise ErrorLectura('El PDF está protegido con contraseña: quítasela y vuelve a subirlo.')
         total = len(lector.pages)
     except ErrorLectura:
         raise
+    except DependencyError as e:
+        raise ErrorLectura(sin_libreria) from e
     except (PdfReadError, ValueError, OSError) as e:
         raise ErrorLectura(f'No se pudo abrir el PDF: {e}') from e
 
@@ -65,6 +71,8 @@ def _leer_pdf(ruta: Path, avisar: Avance) -> list[Pagina]:
     for numero, pagina in enumerate(lector.pages, start=1):
         try:
             texto = pagina.extract_text() or ''
+        except DependencyError as e:  # sin esto, todo el PDF se iría a OCR sin avisar
+            raise ErrorLectura(sin_libreria) from e
         except Exception:  # una página rota no debe tumbar las demás: se intenta con OCR
             texto = ''
 
