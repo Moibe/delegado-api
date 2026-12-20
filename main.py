@@ -16,15 +16,16 @@ import config  # primero: carga el .env antes que los demás módulos
 
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 import keys_openai
 import lectores
 import rag
+import respuestas
 import trabajos
 
-VERSION = '0.3.0'
+VERSION = '0.4.0'
 
 app = FastAPI(title='delegado-api', version=VERSION)
 
@@ -112,6 +113,16 @@ def obtener_base(base: str):
 @app.patch('/bases/{base}', dependencies=protegido, tags=['Bases'])
 def renombrar_base(base: str, datos: BaseRenombrar):
     return rag.renombrar_base(base, datos.nombre)
+
+
+class BasePrincipal(BaseModel):
+    base: str
+
+
+@app.put('/principal', dependencies=protegido, tags=['Bases'])
+def fijar_principal(datos: BasePrincipal):
+    """Elige la base que contesta en la página principal. Sin elegir, contesta la más antigua."""
+    return rag.fijar_base_principal(datos.base)
 
 
 @app.delete('/bases/{base}', dependencies=protegido, tags=['Bases'])
@@ -227,6 +238,24 @@ class Busqueda(BaseModel):
 def buscar(base: str, datos: Busqueda):
     """Los fragmentos más parecidos a la pregunta: lo que el RAG le pasaría al modelo."""
     return rag.buscar(base, datos.pregunta, datos.k)
+
+
+class Pregunta(BaseModel):
+    pregunta: str
+
+
+@app.post('/preguntar', dependencies=protegido, tags=['Búsqueda'])
+def preguntar(datos: Pregunta):
+    """La respuesta para la página principal, con la base de la portada. Sale en streaming,
+    una línea JSON por evento: {"tipo": "fuentes"}, luego {"tipo": "texto", "texto": "…"}
+    por cada pedazo, y al final {"tipo": "fin"} o {"tipo": "error", "mensaje": "…"}.
+    Lo que falla antes de empezar a contestar sale como un error HTTP normal."""
+    respuesta = respuestas.preparar(datos.pregunta)
+    return StreamingResponse(
+        respuestas.eventos(respuesta),
+        media_type='application/x-ndjson',
+        headers={'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no'},
+    )
 
 
 @app.get('/historial', dependencies=protegido, tags=['Historial'])

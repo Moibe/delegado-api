@@ -46,6 +46,21 @@ CHUNK_MIN = 200
 CHUNK_MAX = 8191 * 3
 SOLAPE_MAX = 150
 
+# Respuestas de la página principal (respuestas.py). El modelo redacta con los fragmentos
+# más parecidos a la pregunta. gpt-5-mini: buena relación calidad/costo para contestar
+# sobre documentos (0.25 / 2 USD por millón de tokens de entrada / salida); con 6
+# fragmentos de 2,000 caracteres, cada respuesta cuesta menos de un centavo de dólar.
+MODELO_RESPUESTA = os.getenv('MODELO_RESPUESTA') or 'gpt-5-mini'
+# Cuánto razona antes de contestar: minimal | low | medium | high. Más = más lento y caro.
+ESFUERZO_RESPUESTA = os.getenv('ESFUERZO_RESPUESTA') or 'low'
+FRAGMENTOS_RESPUESTA = 6
+PREGUNTA_MAX = 2000  # caracteres
+# Tope de lo que el modelo puede escribir por respuesta, contando su razonamiento.
+SALIDA_MAX_TOKENS = 4000
+
+# Ajustes que se cambian desde /admin (hoy: qué base contesta en la página principal).
+AJUSTES = DATOS / 'ajustes.json'
+
 EXTENSIONES = {'.pdf', '.docx', '.txt', '.md'}
 TAMANO_MAX_BYTES = 50 * 1024 * 1024
 

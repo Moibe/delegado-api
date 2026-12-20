@@ -153,16 +153,63 @@ def _resumen_base(coleccion) -> dict:
     }
 
 
+def _ids_bases() -> list[str]:
+    ids = [c.name for c in _chroma().list_collections() if _ID_BASE.match(c.name)]
+    return sorted(ids, key=lambda b: int(b.split('-')[1]))
+
+
 def listar_bases() -> list[dict]:
+    principal = base_principal()
     bases = []
-    for coleccion in _chroma().list_collections():
-        if _ID_BASE.match(coleccion.name):
-            bases.append(_resumen_base(_chroma().get_collection(name=coleccion.name)))
-    return sorted(bases, key=lambda b: int(b['id'].split('-')[1]))
+    for base in _ids_bases():
+        resumen = _resumen_base(_chroma().get_collection(name=base))
+        bases.append({**resumen, 'principal': base == principal})
+    return bases
 
 
 def obtener_base(base: str) -> dict:
-    return _resumen_base(_coleccion(base))
+    return {**_resumen_base(_coleccion(base)), 'principal': base == base_principal()}
+
+
+def nombre_base(base: str) -> str:
+    """Solo el nombre, sin contar documentos (obtener_base lee todos los fragmentos)."""
+    return (_coleccion(base).metadata or {}).get('nombre') or base
+
+
+# ── Base de la página principal ──────────────────────────────────────────────
+
+_ajustes_lock = threading.Lock()
+
+
+def _leer_ajustes() -> dict:
+    import json
+
+    try:
+        return json.loads(config.AJUSTES.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return {}
+
+
+def base_principal() -> Optional[str]:
+    """La base que contesta en la página principal: la elegida en /admin o, si no se ha
+    elegido ninguna (o la elegida se borró), la más antigua que exista."""
+    ids = _ids_bases()
+    elegida = _leer_ajustes().get('base_principal')
+    if elegida in ids:
+        return elegida
+    return ids[0] if ids else None
+
+
+def fijar_base_principal(base: str) -> dict:
+    import json
+
+    _coleccion(base)  # 404 claro si no existe
+    with _ajustes_lock:
+        ajustes = {**_leer_ajustes(), 'base_principal': base}
+        temporal = config.AJUSTES.with_suffix('.tmp')
+        temporal.write_text(json.dumps(ajustes, ensure_ascii=False, indent=2), encoding='utf-8')
+        temporal.replace(config.AJUSTES)  # atómico: nunca queda un ajustes.json a medias
+    return obtener_base(base)
 
 
 def _siguiente_id() -> str:
@@ -208,7 +255,7 @@ def crear_base(nombre: str, modelo_embedding: str, chunk_size: int) -> dict:
             },
         )
         _guardar_nombre_en_disco(base, nombre)
-    return _resumen_base(coleccion)
+    return {**_resumen_base(coleccion), 'principal': base == base_principal()}
 
 
 def renombrar_base(base: str, nombre: str) -> dict:
