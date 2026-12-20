@@ -171,9 +171,10 @@ def obtener_base(base: str) -> dict:
     return {**_resumen_base(_coleccion(base)), 'principal': base == base_principal()}
 
 
-def nombre_base(base: str) -> str:
-    """Solo el nombre, sin contar documentos (obtener_base lee todos los fragmentos)."""
-    return (_coleccion(base).metadata or {}).get('nombre') or base
+def nombres_documentos(base: str) -> list[str]:
+    """Los nombres de los documentos activos de la base, en orden alfabético."""
+    metadatas = _coleccion(base).get(include=['metadatas'])['metadatas'] or []
+    return sorted({m['documento'] for m in metadatas if m.get('documento')})
 
 
 # ── Base de la página principal ──────────────────────────────────────────────

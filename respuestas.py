@@ -27,8 +27,8 @@ NO_DISPONIBLE = 'No pude contestar en este momento. Intenta de nuevo en un momen
 SIN_DOCUMENTOS = 'Todavía no hay documentos para responder.'
 
 INSTRUCCIONES = """\
-Contestas preguntas sobre los documentos de la base «{base}». Con cada pregunta recibes \
-extractos de esos documentos: los más parecidos a la pregunta.
+Contestas preguntas sobre estos documentos: {documentos}. Con cada pregunta recibes \
+extractos de ellos: los más parecidos a la pregunta.
 
 - Contesta en español y solo con lo que dicen los extractos. No uses conocimiento propio \
 ni supongas lo que no está escrito; no inventes cifras, plazos ni requisitos.
@@ -42,9 +42,21 @@ Incluye las condiciones o excepciones que ponga el texto.
 para cifras o plazos clave. Sin encabezados ni tablas.
 - Para quien pregunta, los extractos son «los documentos»: no hables de extractos ni de \
 cómo funcionas.
-- Si la pregunta no tiene que ver con los documentos (un saludo, otro tema), contesta en \
-una o dos frases y di sobre qué puedes ayudar.
+- Si la pregunta es de otro tema, no la contestes aunque sepas la respuesta: di en una \
+frase que solo puedes responder sobre esos documentos. A un saludo, devuelve el saludo y \
+di en qué puedes ayudar.
 """
+
+
+def _lista_documentos(nombres: list[str], tope: int = 15) -> str:
+    """«A», «B» y «C», sin extensión. El nombre interno de la base no se usa: es del admin
+    ("Base General") y no le dice nada a quien pregunta."""
+    nombres = [f'«{PurePath(n).stem}»' for n in nombres]
+    if not nombres:
+        return 'los documentos cargados'
+    if len(nombres) > tope:
+        nombres = nombres[:tope] + [f'{len(nombres) - tope} más']
+    return nombres[0] if len(nombres) == 1 else ', '.join(nombres[:-1]) + ' y ' + nombres[-1]
 
 
 def _paginas(fragmento: dict) -> str:
@@ -93,7 +105,7 @@ def preparar(pregunta: str) -> Respuesta:
     if not fragmentos:
         raise rag.ErrorRag(SIN_DOCUMENTOS, 503)
 
-    instrucciones = INSTRUCCIONES.format(base=rag.nombre_base(base))
+    instrucciones = INSTRUCCIONES.format(documentos=_lista_documentos(rag.nombres_documentos(base)))
     entrada = _entrada(pregunta, fragmentos)
     modelo = config.MODELO_RESPUESTA
     try:
