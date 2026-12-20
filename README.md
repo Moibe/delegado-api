@@ -19,7 +19,7 @@ En desarrollo no hace falta levantarla a mano: `npm run dev` en `delegado` la ar
 | --- | --- |
 | `API_TOKEN` | Obligatoria. El mismo valor va en el `.env` de `delegado`; sin ella todo menos `/health` responde 503. |
 | `OPENAI_API_KEY` | Embeddings y respuestas. Sin ella se pueden ver bases y documentos, pero no integrar, buscar ni contestar. |
-| `MODELO_RESPUESTA`, `ESFUERZO_RESPUESTA` | Opcionales: el modelo que redacta las respuestas de la portada (default `gpt-5-mini`) y cuánto razona (`minimal`, `low`, `medium`, `high`; default `low`). |
+| `MODELO_RESPUESTA`, `ESFUERZO_RESPUESTA` | Opcionales: el modelo que redacta las respuestas de la portada (default `gpt-6.1-terra`) y cuánto razona (`minimal`, `low`, `medium`, `high`; default `low`). |
 | `DATOS_DIR` | Opcional; por default `./datos` (Chroma, originales y temporales). |
 | `TESSERACT_CMD`, `POPPLER_PATH`, `OCR_IDIOMAS` | Opcionales, por si tesseract o poppler no están en el PATH (default `spa+eng`). |
 

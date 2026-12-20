@@ -47,14 +47,21 @@ CHUNK_MAX = 8191 * 3
 SOLAPE_MAX = 150
 
 # Respuestas de la página principal (respuestas.py). El modelo redacta con los fragmentos
-# más parecidos a la pregunta. gpt-5-mini: buena relación calidad/costo para contestar
-# sobre documentos (0.25 / 2 USD por millón de tokens de entrada / salida); con 6
-# fragmentos de 2,000 caracteres, cada respuesta cuesta menos de un centavo de dólar.
-MODELO_RESPUESTA = os.getenv('MODELO_RESPUESTA') or 'gpt-5-mini'
+# más parecidos a la pregunta. Medido el 2026-12-19 con el contrato colectivo (6 fragmentos
+# de 2,000 caracteres, ~2,500 tokens de entrada):
+#   gpt-6.1-terra  1.00 / 5.00 USD por millón (entrada / salida)  ≈ 3.4 USD por mil preguntas,
+#                  las respuestas más completas (incluye condiciones y excepciones)
+#   gpt-6-luna     0.10 / 0.50                                     ≈ 0.3 USD por mil, más escuetas
+# gpt-5-mini, el primero que se usó, lo retiró OpenAI el 2026-12-11 (404 "deprecated").
+MODELO_RESPUESTA = os.getenv('MODELO_RESPUESTA') or 'gpt-6.1-terra'
 # Cuánto razona antes de contestar: minimal | low | medium | high. Más = más lento y caro.
 ESFUERZO_RESPUESTA = os.getenv('ESFUERZO_RESPUESTA') or 'low'
 FRAGMENTOS_RESPUESTA = 6
 PREGUNTA_MAX = 2000  # caracteres
+# Un fragmento se muestra como fuente solo si se parece al menos esto a la pregunta. Con
+# text-embedding-3-large, las preguntas sobre el contrato dieron 0.45 o más y las ajenas
+# ("hola", el mundial) 0.27 o menos: sin este filtro, esas listaban páginas sin relación.
+SIMILITUD_MIN_FUENTE = 0.35
 # Tope de lo que el modelo puede escribir por respuesta, contando su razonamiento.
 SALIDA_MAX_TOKENS = 4000
 

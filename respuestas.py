@@ -110,9 +110,12 @@ def preparar(pregunta: str) -> Respuesta:
         logger.warning('OpenAI no abrió la respuesta con %s: %s: %s', modelo, type(e).__name__, e)
         raise rag.ErrorRag(NO_DISPONIBLE, 502) from e
 
+    # El modelo lee todos los fragmentos, pero a la página solo van como fuentes los que de
+    # verdad se parecen a la pregunta (ver config.SIMILITUD_MIN_FUENTE).
     fuentes = [
         {'documento': f['documento'], 'pagina': f['pagina'], 'pagina_fin': f['pagina_fin']}
         for f in fragmentos
+        if f['similitud'] >= config.SIMILITUD_MIN_FUENTE
     ]
     return Respuesta(fuentes, flujo)
 
