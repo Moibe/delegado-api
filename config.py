@@ -65,6 +65,17 @@ SIMILITUD_MIN_FUENTE = 0.35
 # Tope de lo que el modelo puede escribir por respuesta, contando su razonamiento.
 SALIDA_MAX_TOKENS = 4000
 
+# Preguntas de seguimiento. La conversación la guarda el navegador y la manda con cada
+# pregunta (OpenAI no guarda nada: store=False). Al modelo le llegan los últimos turnos,
+# y cada respuesta anterior recortada.
+HISTORIAL_TURNOS = 4
+HISTORIAL_RESPUESTA_MAX = 3000  # caracteres
+# La búsqueda por significado no entiende "¿y si tengo 25 años?": antes de buscar, un
+# modelo barato reescribe la pregunta para que se entienda sola ("¿Cuántos días de
+# vacaciones me tocan con 25 años de antigüedad?"). gpt-6-luna: 0.10 / 0.50 USD por millón,
+# una fracción de centavo por pregunta. Solo corre cuando hay conversación previa.
+MODELO_REESCRITURA = os.getenv('MODELO_REESCRITURA') or 'gpt-6-luna'
+
 # Ajustes que se cambian desde /admin (hoy: qué base contesta en la página principal).
 AJUSTES = DATOS / 'ajustes.json'
 

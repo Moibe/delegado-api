@@ -240,17 +240,25 @@ def buscar(base: str, datos: Busqueda):
     return rag.buscar(base, datos.pregunta, datos.k)
 
 
+class Turno(BaseModel):
+    pregunta: str
+    respuesta: str
+
+
 class Pregunta(BaseModel):
     pregunta: str
+    # La conversación hasta ahora, la más vieja primero. Solo se usan los últimos turnos.
+    historial: list[Turno] = Field(default_factory=list, max_length=50)
 
 
 @app.post('/preguntar', dependencies=protegido, tags=['Búsqueda'])
 def preguntar(datos: Pregunta):
-    """La respuesta para la página principal, con la base de la portada. Sale en streaming,
-    una línea JSON por evento: {"tipo": "fuentes"}, luego {"tipo": "texto", "texto": "…"}
+    """La respuesta para la página principal, con la base de la portada y la conversación que
+    traiga `historial`. Sale en streaming, una línea JSON por evento: {"tipo": "fuentes"}
+    (con `consulta`: con qué se buscó), luego {"tipo": "texto", "texto": "…"}
     por cada pedazo, y al final {"tipo": "fin"} o {"tipo": "error", "mensaje": "…"}.
     Lo que falla antes de empezar a contestar sale como un error HTTP normal."""
-    respuesta = respuestas.preparar(datos.pregunta)
+    respuesta = respuestas.preparar(datos.pregunta, [t.model_dump() for t in datos.historial])
     return StreamingResponse(
         respuestas.eventos(respuesta),
         media_type='application/x-ndjson',

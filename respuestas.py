@@ -2,6 +2,11 @@
 parecidos a la pregunta y le pide a un modelo de OpenAI que conteste solo con ellos, en
 streaming (una línea JSON por evento).
 
+Preguntas de seguimiento: la conversación la guarda el navegador y llega con cada pregunta.
+Si hay conversación, un modelo barato reescribe primero la pregunta para que se entienda
+sola ("¿y si tengo 25 años?" → "¿Cuántos días de vacaciones me tocan con 25 años de
+antigüedad?") y se busca con esa; el modelo que contesta recibe la conversación completa.
+
 Privacidad: la llamada lleva store=config.OPENAI_STORE (False), así la pregunta no queda
 guardada en los Logs de la plataforma de OpenAI. Pasa por keys_openai.ejecutar: si OpenAI
 rechaza la key principal, se usa la de respaldo.
@@ -30,6 +35,9 @@ INSTRUCCIONES = """\
 Contestas preguntas sobre estos documentos: {documentos}. Con cada pregunta recibes \
 extractos de ellos: los más parecidos a la pregunta.
 
+- Puede haber preguntas de seguimiento («¿y si tengo 25 años?»): usa la conversación para \
+entender a qué se refieren. Los datos salen de los extractos y de lo que ya contestaste con \
+ellos.
 - Contesta en español y solo con lo que dicen los extractos. No uses conocimiento propio \
 ni supongas lo que no está escrito; no inventes cifras, plazos ni requisitos.
 - Si los extractos no traen la respuesta, dilo claramente (por ejemplo: «No encontré eso \
@@ -46,6 +54,14 @@ cómo funcionas.
 frase que solo puedes responder sobre esos documentos. A un saludo, devuelve el saludo y \
 di en qué puedes ayudar.
 """
+
+
+REESCRITURA = """\
+Recibes una conversación sobre unos documentos y la última pregunta de quien consulta. \
+Reescribe esa última pregunta para que se entienda sola, sin la conversación: completa lo \
+que deja sobreentendido (de qué tema, prestación o cláusula habla). Si ya se entiende sola, \
+devuélvela igual. Contesta solo con la pregunta reescrita, en español, sin comillas ni \
+explicaciones."""
 
 
 def _lista_documentos(nombres: list[str], tope: int = 15) -> str:
@@ -76,13 +92,63 @@ def _entrada(pregunta: str, fragmentos: list[dict]) -> str:
     return 'Extractos de los documentos:\n\n' + '\n\n'.join(partes) + f'\n\nPregunta: {pregunta}'
 
 
+def _turnos(historial: list[dict] | None) -> list[dict]:
+    """Los últimos turnos de la conversación, limpios y recortados. Llegan del navegador: no
+    se confía en su tamaño."""
+    turnos = []
+    for turno in (historial or [])[-config.HISTORIAL_TURNOS:]:
+        pregunta = (turno.get('pregunta') or '').strip()[:config.PREGUNTA_MAX]
+        respuesta = (turno.get('respuesta') or '').strip()
+        if not pregunta or not respuesta:
+            continue
+        if len(respuesta) > config.HISTORIAL_RESPUESTA_MAX:
+            respuesta = respuesta[:config.HISTORIAL_RESPUESTA_MAX].rstrip() + ' […]'
+        turnos.append({'pregunta': pregunta, 'respuesta': respuesta})
+    return turnos
+
+
+def _reescribir(pregunta: str, turnos: list[dict]) -> str:
+    """La pregunta como se entendería sin la conversación, para buscar con ella. Si la
+    reescritura falla, se busca con la pregunta anterior y la nueva juntas."""
+    conversacion = '\n'.join(f"Pregunta: {t['pregunta']}\nRespuesta: {t['respuesta'][:800]}" for t in turnos[-3:])
+    entrada = f'Conversación:\n{conversacion}\n\nÚltima pregunta: {pregunta}'
+    modelo = config.MODELO_REESCRITURA
+    try:
+        respuesta = keys_openai.ejecutar(modelo, lambda cliente: cliente.responses.create(
+            model=modelo,
+            instructions=REESCRITURA,
+            input=entrada,
+            reasoning={'effort': 'low'},
+            max_output_tokens=300,
+            store=config.OPENAI_STORE,
+        ))
+        reescrita = (respuesta.output_text or '').strip().strip('"«»“”').strip()
+        if reescrita and len(reescrita) <= 500:
+            return reescrita
+        logger.warning('La reescritura no sirvió (%d caracteres); se busca con las dos preguntas.', len(reescrita))
+    except Exception as e:
+        logger.warning('No se pudo reescribir la pregunta con %s: %s: %s', modelo, type(e).__name__, e)
+    return f"{turnos[-1]['pregunta']} {pregunta}"
+
+
+def _mensajes(pregunta: str, turnos: list[dict], fragmentos: list[dict]) -> list[dict]:
+    """La conversación anterior tal cual y, al final, la pregunta nueva con sus extractos."""
+    mensajes = []
+    for t in turnos:
+        mensajes.append({'role': 'user', 'content': t['pregunta']})
+        mensajes.append({'role': 'assistant', 'content': t['respuesta']})
+    mensajes.append({'role': 'user', 'content': _entrada(pregunta, fragmentos)})
+    return mensajes
+
+
 @dataclass
 class Respuesta:
     fuentes: list[dict]
     flujo: object  # el stream de eventos de OpenAI
+    consulta: str  # con qué se buscó: la pregunta, o su versión reescrita si era de seguimiento
 
 
-def preparar(pregunta: str) -> Respuesta:
+def preparar(pregunta: str, historial: list[dict] | None = None) -> Respuesta:
     """Todo lo que puede fallar antes de empezar a contestar: validar, buscar y abrir el
     stream con OpenAI. Así esos errores salen como un HTTP normal (4xx/5xx) y no a media
     respuesta."""
@@ -95,8 +161,10 @@ def preparar(pregunta: str) -> Respuesta:
     base = rag.base_principal()
     if base is None:
         raise rag.ErrorRag(SIN_DOCUMENTOS, 503)
+    turnos = _turnos(historial)
+    consulta = _reescribir(pregunta, turnos) if turnos else pregunta
     try:
-        fragmentos = rag.buscar(base, pregunta, config.FRAGMENTOS_RESPUESTA)
+        fragmentos = rag.buscar(base, consulta, config.FRAGMENTOS_RESPUESTA)
     except rag.ErrorRag as e:
         if e.estado < 500:
             raise
@@ -106,7 +174,7 @@ def preparar(pregunta: str) -> Respuesta:
         raise rag.ErrorRag(SIN_DOCUMENTOS, 503)
 
     instrucciones = INSTRUCCIONES.format(documentos=_lista_documentos(rag.nombres_documentos(base)))
-    entrada = _entrada(pregunta, fragmentos)
+    entrada = _mensajes(pregunta, turnos, fragmentos)
     modelo = config.MODELO_RESPUESTA
     try:
         flujo = keys_openai.ejecutar(modelo, lambda cliente: cliente.responses.create(
@@ -129,7 +197,7 @@ def preparar(pregunta: str) -> Respuesta:
         for f in fragmentos
         if f['similitud'] >= config.SIMILITUD_MIN_FUENTE
     ]
-    return Respuesta(fuentes, flujo)
+    return Respuesta(fuentes, flujo, consulta)
 
 
 def _linea(evento: dict) -> bytes:
@@ -139,7 +207,7 @@ def _linea(evento: dict) -> bytes:
 def eventos(respuesta: Respuesta) -> Iterator[bytes]:
     """fuentes → texto, texto, … → fin. Si algo se rompe a media respuesta: error (y nada
     después). Un aviso puede llegar antes del fin (p. ej. si la respuesta quedó cortada)."""
-    yield _linea({'tipo': 'fuentes', 'fuentes': respuesta.fuentes})
+    yield _linea({'tipo': 'fuentes', 'fuentes': respuesta.fuentes, 'consulta': respuesta.consulta})
     escribio = False
     try:
         for evento in respuesta.flujo:
